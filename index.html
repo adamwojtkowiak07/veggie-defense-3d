@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Veggie Defense 3D</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#20372d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Veggie Defense">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#14241b;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#fff}
+#view{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+.panel{background:linear-gradient(180deg,#324b36ee,#1c3025ee);border:2px solid #b5d987;border-radius:14px;box-shadow:0 4px 0 #101b13,0 6px 16px #0005;padding:8px 12px;font-weight:900;text-shadow:0 2px #17241b}
+#hud{position:absolute;top:10px;left:10px;display:flex;gap:7px;flex-wrap:wrap;pointer-events:none}
+#controls{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+#bottom{position:absolute;bottom:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:end;gap:10px;pointer-events:none}
+#shop,#actions{display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap}
+button{color:white;background:linear-gradient(#456c3d,#2a492d);border:2px solid #c5e69b;border-radius:12px;padding:8px 10px;font-weight:900;box-shadow:0 3px #162817;cursor:pointer;text-shadow:0 1px #17241b}
+button:active{transform:translateY(2px);box-shadow:0 1px #162817}button.active{background:linear-gradient(#e7b53e,#b87920);color:#26351d}
+.tower{min-width:76px;font-size:12px}.tower b{display:block;font-size:24px}
+#toast{position:absolute;top:18%;left:50%;transform:translateX(-50%);padding:10px 16px;background:#1f3829ed;border:2px solid #d6efad;border-radius:12px;font-weight:900;display:none;text-align:center;pointer-events:none}
+#hint{position:absolute;top:76px;left:50%;transform:translateX(-50%);font-size:12px;background:#1b302bbd;border-radius:9px;padding:5px 9px;text-align:center;pointer-events:none}
+#achpanel{background:#20372df5!important;text-shadow:none}#achpanel .done{color:#ffe27b}#achpanel .locked{color:#aab8a4}#bottom{flex-wrap:wrap}#actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:600px){.panel{padding:5px 7px;font-size:12px}button{padding:5px 7px}.tower{min-width:56px;font-size:9px}.tower b{font-size:19px}#bottom{bottom:6px;left:6px;right:6px}#hint{top:64px}}
+</style></head><body>
+<div id="view"></div>
+<div id="hud"><div class="panel">❤️ <span id="life">20</span></div><div class="panel">🪙 <span id="gold">250</span></div><div class="panel">🌊 Fala <span id="wave">0</span>/20</div><div class="panel">⭐ Poziom <span id="level">1</span> · XP <span id="xp">0</span>/<span id="xpneed">100</span></div></div>
+<div id="controls"><button id="speed">⏩ x1</button><button id="pause">Ⅱ Pauza</button><button id="achbtn">🏅 Osiągnięcia</button><button id="reset">🔄</button></div>
+<div id="hint">Przeciągnij, aby obracać kamerę • kliknij teren, aby postawić wieżyczkę</div>
+<div id="bottom"><div id="shop">
+<button class="tower active" data-type="corn"><b>🌽</b>Kukurydza · 100</button>
+<button class="tower" data-type="pea"><b>🫛</b>Groszek · 115</button>
+<button class="tower" data-type="berry"><b>🫐</b>Jagoda · 140</button>
+<button class="tower" data-type="tomato"><b>🍅</b>Pomidor · 160</button>
+<button class="tower" data-type="pine"><b>🍍</b>Ananas · 180</button>
+</div><div id="actions"><button id="upgrade">⬆ Ulepsz</button><button id="sell">💰</button><button id="bomb">💥 Bomba</button><button id="freeze">❄️ Mróz</button><button id="start">▶ Fala</button></div></div>
+<div id="achpanel" class="panel" style="display:none;position:absolute;right:10px;top:58px;z-index:5;max-width:290px;line-height:1.6">
+<b>🏅 Osiągnięcia</b><button id="closeach" style="float:right;padding:2px 7px">✕</button><div id="achlist"></div></div>
+<div id="toast"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const host=document.querySelector('#view');
+const scene=new THREE.Scene();scene.background=new THREE.Color('#a9d8f6');scene.fog=new THREE.Fog('#a9d8f6',35,85);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,150);camera.position.set(17,22,25);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;host.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0,0);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.48;controls.minDistance=15;controls.maxDistance=42;
+scene.add(new THREE.HemisphereLight(0xe4f6ff,0x59723c,2));
+const sun=new THREE.DirectionalLight(0xfff1d0,3.2);sun.position.set(-12,25,12);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-28;sun.shadow.camera.right=28;sun.shadow.camera.top=28;sun.shadow.camera.bottom=-28;scene.add(sun);
+const mat=(color,rough=.7)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+const groundMat=mat('#77b84b'),pathMat=mat('#d7b477'),stoneMat=mat('#8d9b8b'),woodMat=mat('#91613b');
+function mesh(geo,m,x=0,y=0,z=0){let o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+mesh(new THREE.PlaneGeometry(70,70),groundMat,0,-.35,0).rotation.x=-Math.PI/2;
+const grid=new THREE.GridHelper(70,35,'#83bd5a','#83bd5a');grid.position.y=-.33;scene.add(grid);
+// scenic islands and decorative flora
+for(let i=0;i<115;i++){let x=(Math.random()-.5)*52,z=(Math.random()-.5)*52;if(Math.abs(x)<8&&Math.abs(z)<8)continue;
+let flower=mesh(new THREE.SphereGeometry(.12+Math.random()*.1,8,6),mat(['#fff0a8','#e5a1d1','#f6f7e8','#e77e54'][i%4]),x,-.12,z);flower.scale.set(1,.45,1)}
+// Curved path
+const pts=[new THREE.Vector3(-23,0,-13),new THREE.Vector3(-17,0,-13),new THREE.Vector3(-13,0,-7),new THREE.Vector3(-6,0,-7),new THREE.Vector3(-4,0,1),new THREE.Vector3(4,0,5),new THREE.Vector3(8,0,0),new THREE.Vector3(8,0,-8),new THREE.Vector3(15,0,-8),new THREE.Vector3(20,0,1),new THREE.Vector3(25,0,1)];
+const curve=new THREE.CatmullRomCurve3(pts);
+// Flat road ribbon at a constant height (instead of a raised tube).
+const roadPositions=[],roadIndices=[],roadSegments=240,roadHalfWidth=1.9;
+for(let i=0;i<=roadSegments;i++){
+ const u=i/roadSegments,p=curve.getPointAt(u),tan=curve.getTangentAt(u);
+ const len=Math.hypot(tan.x,tan.z)||1,px=-tan.z/len,pz=tan.x/len;
+ roadPositions.push(p.x+px*roadHalfWidth,-.285,p.z+pz*roadHalfWidth);
+ roadPositions.push(p.x-px*roadHalfWidth,-.285,p.z-pz*roadHalfWidth);
+ if(i<roadSegments){const a=i*2;roadIndices.push(a,a+1,a+2,a+1,a+3,a+2);}
+}
+const roadGeo=new THREE.BufferGeometry();
+roadGeo.setAttribute('position',new THREE.Float32BufferAttribute(roadPositions,3));
+roadGeo.setIndex(roadIndices);roadGeo.computeVertexNormals();
+const pathMesh=new THREE.Mesh(roadGeo,pathMat);pathMesh.material.side=THREE.DoubleSide;pathMesh.receiveShadow=true;scene.add(pathMesh);
+// garden props: crates, rocks, tomato-like cottages
+function rock(x,z,s){let o=mesh(new THREE.DodecahedronGeometry(s,0),stoneMat,x,.25,z);o.scale.y=.7;return o}
+for(let i=0;i<22;i++){let x=(Math.random()-.5)*48,z=(Math.random()-.5)*44;if(curve.getPoints(90).some(p=>Math.hypot(p.x-x,p.z-z)<2.5))continue;rock(x,z,.35+Math.random()*1.1)}
+function tree(x,z){let trunk=mesh(new THREE.CylinderGeometry(.18,.28,1.4,8),woodMat,x,.7,z);let crown=mesh(new THREE.SphereGeometry(1.1,12,10),mat('#438d3c'),x,1.9,z);crown.scale.set(1,1.2,1)}
+for(let i=0;i<16;i++){let x=(Math.random()-.5)*45,z=(Math.random()-.5)*42;if(curve.getPoints(80).some(p=>Math.hypot(p.x-x,p.z-z)<3.2))continue;tree(x,z)}
+// entry/goal themed props
+function produceModel(color,scale=1){let g=new THREE.Group();let body=new THREE.Mesh(new THREE.SphereGeometry(.62,20,16),mat(color,.35));body.scale.set(.85,1.05,.8);body.position.y=.9;body.castShadow=true;g.add(body);
+let leafmat=mat('#3c9b42');for(let k=0;k<3;k++){let leaf=new THREE.Mesh(new THREE.ConeGeometry(.22,.6,8),leafmat);leaf.position.set((k-1)*.22,1.65,.05);leaf.rotation.z=(k-1)*-.45;g.add(leaf)}
+const white=mat('#fff'),black=mat('#202a20');for(let x of [-.22,.22]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),white);eye.position.set(x,1.12,.48);g.add(eye);let pupil=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),black);pupil.position.set(x+.025,1.1,.59);g.add(pupil)}
+let mouth=new THREE.Mesh(new THREE.TorusGeometry(.14,.035,8,16,Math.PI),black);mouth.position.set(0,.78,.51);mouth.rotation.z=Math.PI;g.add(mouth);g.scale.setScalar(scale);return g}
+const gate=produceModel('#ef4a39',1.8);gate.position.set(-23,0,-13);scene.add(gate);
+const goal=produceModel('#e7a82b',2);goal.position.set(23,0,1);scene.add(goal);
+// tower definitions
+const defs={corn:{price:100,color:'#e8bd35',range:8.2,damage:23,rate:1.05,shot:'#ffca38'},pea:{price:115,color:'#79bf40',range:9.5,damage:15,rate:.65,shot:'#76df40'},berry:{price:140,color:'#4b79ce',range:10,damage:34,rate:1.4,shot:'#a5dcff'},tomato:{price:160,color:'#ed5143',range:8.5,damage:31,rate:1.15,shot:'#ff6245'},pine:{price:180,color:'#e4a832',range:11,damage:43,rate:1.55,shot:'#ff8a28'}};
+let towers=[],enemies=[],shots=[],particles=[],cash=250,lives=20,wave=0,spawnLeft=0,spawnTimer=0,chosen=null,building='corn',paused=false,speed=1,gameover=false,idCounter=0;
+let playerLevel=1,xp=0,totalKills=0,totalBuilt=0,totalUpgrades=0,totalGold=250,bombCD=0,freezeCD=0;
+const achievementDefs=[
+ ['first_tower','Pierwsza obrona','Zbuduj pierwszą wieżyczkę'],
+ ['ten_kills','Warzywny pogromca','Pokonaj 10 przeciwników'],
+ ['wave5','Weteran ogrodu','Ukończ falę 5'],
+ ['wave10','Półmetek za nami','Ukończ falę 10'],
+ ['wave20','Obrońca ogrodu','Ukończ wszystkie 20 fal'],
+ ['upgrade5','Inżynier warzywny','Ulepsz wieżyczki 5 razy'],
+ ['five_towers','Mała armia','Postaw 5 wieżyczek'],
+ ['boss','Pogromca gigantów','Pokonaj bossa']
+];
+let achievements=JSON.parse(localStorage.getItem('vegTDachievements')||'{}');
+function unlock(id){if(achievements[id])return;achievements[id]=true;localStorage.setItem('vegTDachievements',JSON.stringify(achievements));toast('🏅 Osiągnięcie: '+achievementDefs.find(a=>a[0]===id)[1]);renderAchievements()}
+function renderAchievements(){let el=document.querySelector('#achlist');if(!el)return;el.innerHTML=achievementDefs.map(a=>`<div class="${achievements[a[0]]?'done':'locked'}">${achievements[a[0]]?'🏅':'🔒'} <b>${a[1]}</b><br><small>${a[2]}</small></div>`).join('')}
+function addXP(n){xp+=n;while(xp>=playerLevel*100){xp-=playerLevel*100;playerLevel++;cash+=75;toast('⭐ Poziom '+playerLevel+'! Bonus 75 monet');}document.querySelector('#level').textContent=playerLevel;document.querySelector('#xp').textContent=xp;document.querySelector('#xpneed').textContent=playerLevel*100;refreshUnlocks()}
+function refreshUnlocks(){document.querySelectorAll('[data-type]').forEach(b=>{let req={corn:1,pea:1,berry:2,tomato:3,pine:5}[b.dataset.type];b.disabled=playerLevel<req;b.style.opacity=b.disabled ? .45 : 1;b.title=req>1?'Odblokowanie: poziom '+req:''})}
+
+function makeTower(type,x,z){let d=defs[type],group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
+let base=new THREE.Mesh(new THREE.CylinderGeometry(.85,1.05,.45,12),mat('#92754e'));base.position.y=.23;base.castShadow=true;group.add(base);
+let trim=new THREE.Mesh(new THREE.CylinderGeometry(.92,.92,.13,12),mat('#d0b181'));trim.position.y=.46;group.add(trim);
+let character=produceModel(d.color,.9);character.position.y=.45;group.add(character);
+let nozzle=new THREE.Mesh(new THREE.CylinderGeometry(.18,.27,.85,12),mat(type==='pea'?'#4e8d2f':'#a66e3b'));nozzle.rotation.x=Math.PI/2;nozzle.position.set(0,1.22,.65);group.add(nozzle);
+const tower={type,x,z,group,character,d,range:d.range,damage:d.damage,rate:d.rate,cool:Math.random()*.4,level:1,phase:Math.random()*6};towers.push(tower);return tower}
+function makeEnemy(){let colors=['#e8493d','#7d3fa0','#f18b30','#b44c41','#d34b83'];let boss=wave%5===0&&spawnLeft===8+wave*2;let m=produceModel(boss?'#6c2b85':colors[Math.floor(Math.random()*colors.length)],boss?1.9:1.3);scene.add(m);return {id:idCounter++,mesh:m,t:0,hp:(40+wave*13)*(boss?8:1),max:(40+wave*13)*(boss?8:1),speed:(.045+wave*.003)*(boss?.72:1),slow:0,boss}}
+function toast(s){let e=document.querySelector('#toast');e.textContent=s;e.style.display='block';clearTimeout(e.timer);e.timer=setTimeout(()=>e.style.display='none',1900)}
+function spawnWave(){if(spawnLeft||enemies.length)return;if(wave>=20)return toast('Ogród uratowany!');wave++;spawnLeft=8+wave*2;spawnTimer=.1;toast('Fala '+wave+' nadchodzi!')}
+function makeShot(t,e){let b=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(t.d.shot,.25));b.position.copy(t.group.position);b.position.y=1.65;scene.add(b);shots.push({mesh:b,target:e,damage:t.damage,speed:13,type:t.type})}
+function burst(pos,color){for(let i=0;i<8;i++){let m=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),mat(color));m.position.copy(pos);scene.add(m);particles.push({mesh:m,v:new THREE.Vector3((Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4),life:.5})}}
+const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2(),ground=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function pickGround(ev){let r=renderer.domElement.getBoundingClientRect();mouse.x=(ev.clientX-r.left)/r.width*2-1;mouse.y=-(ev.clientY-r.top)/r.height*2+1;raycaster.setFromCamera(mouse,camera);let p=new THREE.Vector3();return raycaster.ray.intersectPlane(ground,p)?p:null}
+renderer.domElement.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;const p=pickGround(ev);if(!p)return;
+let nearest=towers.find(t=>Math.hypot(t.x-p.x,t.z-p.z)<1.25);if(nearest){chosen=nearest;toast('Wybrano wieżyczkę · poziom '+chosen.level);return}
+if(building){let d=defs[building];if(cash<d.price)return toast('Za mało monet!');if(curve.getPoints(100).some(q=>Math.hypot(q.x-p.x,q.z-p.z)<2.1))return toast('Nie buduj na ścieżce!');if(Math.abs(p.x)>27||Math.abs(p.z)>27)return;cash-=d.price;chosen=makeTower(building,p.x,p.z);totalBuilt++;addXP(8);if(totalBuilt>=1)unlock('first_tower');if(totalBuilt>=5)unlock('five_towers');toast('Wieżyczka postawiona!')}});
+document.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{let req={corn:1,pea:1,berry:2,tomato:3,pine:5}[b.dataset.type];if(playerLevel<req)return toast('Odblokuj na poziomie '+req);building=b.dataset.type;document.querySelectorAll('[data-type]').forEach(x=>x.classList.toggle('active',x===b));toast('Wybrano: '+b.textContent.trim())});
+document.querySelector('#start').onclick=spawnWave;
+document.querySelector('#pause').onclick=()=>{paused=!paused;document.querySelector('#pause').textContent=paused?'▶ Wznów':'Ⅱ Pauza'};
+document.querySelector('#speed').onclick=()=>{speed=speed===1?2:1;document.querySelector('#speed').textContent='⏩ x'+speed};
+document.querySelector('#upgrade').onclick=()=>{if(!chosen)return toast('Najpierw wybierz wieżyczkę');if(chosen.level>=3)return toast('Maksymalny poziom');let price=chosen.level*90;if(cash<price)return toast('Za mało monet');cash-=price;chosen.level++;chosen.damage*=1.5;chosen.range+=1.3;chosen.rate*=.88;chosen.character.scale.multiplyScalar(1.08);totalUpgrades++;addXP(15);if(totalUpgrades>=5)unlock('upgrade5');toast('Ulepszono! Poziom '+chosen.level)};
+document.querySelector('#sell').onclick=()=>{if(!chosen)return toast('Wybierz wieżyczkę');cash+=Math.floor(defs[chosen.type].price*.6);scene.remove(chosen.group);towers=towers.filter(t=>t!==chosen);chosen=null;toast('Sprzedano wieżyczkę')};
+document.querySelector('#reset').onclick=()=>{towers.forEach(t=>scene.remove(t.group));enemies.forEach(e=>scene.remove(e.mesh));shots.forEach(s=>scene.remove(s.mesh));towers=[];enemies=[];shots=[];particles.forEach(p=>scene.remove(p.mesh));particles=[];cash=250;lives=20;wave=0;spawnLeft=0;chosen=null;gameover=false;paused=false;playerLevel=1;xp=0;totalKills=0;totalBuilt=0;totalUpgrades=0;Object.keys(window).filter(k=>k.startsWith('vegWavePaid')).forEach(k=>delete window[k]);addXP(0);refreshUnlocks();toast('Nowa gra!')};
+document.querySelector('#achbtn').onclick=()=>{renderAchievements();document.querySelector('#achpanel').style.display='block'};
+document.querySelector('#closeach').onclick=()=>document.querySelector('#achpanel').style.display='none';
+document.querySelector('#bomb').onclick=()=>{if(bombCD>0)return toast('Bomba gotowa za '+Math.ceil(bombCD)+' s');if(!enemies.length)return toast('Brak przeciwników');bombCD=22;enemies.forEach(e=>{e.hp-=95;burst(e.mesh.position,'#ffb347')});toast('💥 BOMBA!')};
+document.querySelector('#freeze').onclick=()=>{if(freezeCD>0)return toast('Mróz gotowy za '+Math.ceil(freezeCD)+' s');freezeCD=28;enemies.forEach(e=>e.slow=4.5);toast('❄️ Wszyscy przeciwnicy zamrożeni!')};
+function animate(ts){refreshUnlocks();renderAchievements();document.querySelector('#hint').textContent='Poziomy odblokowują wieżyczki • boss co 5 fal • 💥 bomba i ❄️ zamrażanie';requestAnimationFrame(animate);let dt=Math.min(.04,(ts-(animate.last||ts))/1000);animate.last=ts;controls.update();
+if(!paused&&!gameover){dt*=speed;bombCD=Math.max(0,bombCD-dt);freezeCD=Math.max(0,freezeCD-dt);document.querySelector('#bomb').textContent=bombCD>0?'💥 '+Math.ceil(bombCD)+'s':'💥 Bomba';document.querySelector('#freeze').textContent=freezeCD>0?'❄️ '+Math.ceil(freezeCD)+'s':'❄️ Mróz';
+if(spawnLeft>0){spawnTimer-=dt;if(spawnTimer<=0){enemies.push(makeEnemy());spawnLeft--;spawnTimer=Math.max(.35,.8-wave*.035)}}
+for(let e of enemies){e.t+=e.speed*dt*60;if(e.slow>0)e.slow-=dt;let p=curve.getPointAt(Math.min(e.t/1000,1));e.mesh.position.set(p.x,-.20+Math.abs(Math.sin(ts/150+e.id))*.08,p.z);e.mesh.rotation.y=Math.sin(ts/230+e.id)*.16;e.mesh.scale.y=.85+Math.sin(ts/110+e.id)*.04;if(e.t>=1000){e.dead=true;lives--}}
+for(let t of towers){t.cool-=dt;let near=enemies.filter(e=>!e.dead&&Math.hypot(e.mesh.position.x-t.x,e.mesh.position.z-t.z)<t.range).sort((a,b)=>b.t-a.t)[0];if(near&&t.cool<=0){makeShot(t,near);t.cool=t.rate}t.character.rotation.y=Math.sin(ts/400+t.phase)*.15;t.character.position.y=.45+Math.sin(ts/180+t.phase)*.06}
+for(let s of shots){if(s.target.dead){s.dead=true;continue}let target=s.target.mesh.position.clone();target.y+=1.3;let delta=target.clone().sub(s.mesh.position),dist=delta.length();if(dist<.35){s.target.hp-=s.damage;if(s.type==='berry')s.target.slow=1.1;burst(target,s.type==='berry'?'#9eeaff':'#ffd35a');s.dead=true}else{s.mesh.position.add(delta.normalize().multiplyScalar(s.speed*dt))}}
+enemies.forEach(e=>{if(e.hp<=0&&!e.dead){e.dead=true;cash+=e.boss?120:12;totalKills++;addXP(e.boss?50:5);if(totalKills>=10)unlock('ten_kills');if(e.boss)unlock('boss')}});enemies=enemies.filter(e=>{if(e.dead){scene.remove(e.mesh);return false}return true});shots=shots.filter(s=>{if(s.dead){scene.remove(s.mesh);return false}return true});
+particles.forEach(p=>{p.life-=dt;p.mesh.position.addScaledVector(p.v,dt);p.v.y-=5*dt;p.mesh.scale.multiplyScalar(.96)});particles=particles.filter(p=>{if(p.life<=0){scene.remove(p.mesh);return false}return true});
+if(lives<=0){gameover=true;toast('Koniec gry! Kliknij 🔄')};if(wave===20&&!spawnLeft&&!enemies.length){gameover=true;toast('🏆 Zwycięstwo!')}}
+document.querySelector('#life').textContent=lives;document.querySelector('#gold').textContent=cash;document.querySelector('#wave').textContent=wave;renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.warn));
+}
+</script></body></html>
